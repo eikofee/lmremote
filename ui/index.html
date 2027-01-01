@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta charset="utf-8"><meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>LM Remote</title>
 <link rel="stylesheet" href="/static/style.css">
 </head><body>
@@ -10,10 +10,11 @@
 <div id="opts"><label id="cwrap" hidden>Contexte <select id="ctx"></select></label><label id="rwrap" hidden>Réflexion <select id="reasoning"></select></label><button id="toolsbtn" type="button">Tools (0)</button><span id="status"></span></div>
 <div id="tools" hidden></div>
 <div id="log"></div>
-<div id="thumbs"></div>
-<form id="f"><button type="button" id="attach" class="icon" aria-label="Ajouter une image">＋</button><input type="file" id="file" accept="image/*" multiple hidden><textarea id="input" rows="2" placeholder="Message…"></textarea><button id="send" class="main">Envoyer</button></form>
+<button id="down" class="icon" type="button" aria-label="Aller en bas" hidden>↓</button><div id="thumbs"></div>
+<form id="f"><button type="button" id="attach" class="icon" aria-label="Ajouter une image">＋</button><input type="file" id="file" accept="image/*" multiple hidden><textarea id="input" rows="2" placeholder="Message…" enterkeyhint="send" autocomplete="off"></textarea><button id="send" class="main">Envoyer</button></form>
 </div>
-<div id="drawer" hidden><div class="row"><button id="close" class="icon" aria-label="Fermer">✕</button><strong>Conversations</strong></div><div id="list"></div></div>
+<div id="backdrop" class="backdrop" hidden></div>
+<div id="drawer" hidden><div class="row"><button id="close" class="icon" aria-label="Fermer">✕</button><strong>Conversations</strong></div><button id="newchat" type="button">✚ Nouvelle discussion</button><div id="list"></div></div>
 <div id="services" class="tab" hidden>
 <div id="serr" hidden></div>
 <div id="cards"></div>

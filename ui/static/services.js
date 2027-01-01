@@ -5,6 +5,7 @@ const cards=new Map();
 
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{
   for(const o of document.querySelectorAll('[data-tab]')){o.setAttribute('aria-selected',o===b);$(o.dataset.tab).hidden=o!==b}
+  document.body.classList.toggle('other',b.dataset.tab!=='chat');
   if(b.dataset.tab==='services')refresh();
 };
 
