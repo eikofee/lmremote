@@ -4,7 +4,7 @@ let shown=0,cbusy=false;
 const visible=()=>!$('comfy').hidden&&!document.hidden;
 async function poll(){
   try{
-    const s=await (await api('/api/actions/comfyui/status')).json();
+    const s=await (await api('/api/services/comfyui/status')).json();
     $('cstate').textContent=s.detail||labels[s.state];
     $('clog').textContent=s.log;
     $('cstart').disabled=cbusy||s.state!=='stopped';
@@ -16,7 +16,7 @@ async function poll(){
 async function gallery(reset){
   if(reset){shown=0;$('gallery').replaceChildren()}
   try{
-    const r=await (await api('/api/actions/comfyui/outputs?offset='+shown)).json();
+    const r=await (await api('/api/services/comfyui/outputs?offset='+shown)).json();
     for(const name of r.files){
       const url='/output/comfyui/'+name.split('/').map(encodeURIComponent).join('/');
       const ext=name.split('.').pop().toLowerCase();
@@ -36,7 +36,7 @@ async function gallery(reset){
 }
 async function control(what){
   cbusy=true;$('cstart').disabled=$('cstop').disabled=true;
-  let err;try{await api('/api/actions/comfyui/'+what,{})}catch(e){err=e.message}
+  let err;try{await api('/api/services/comfyui/'+what,{})}catch(e){err=e.message}
   cbusy=false;await poll();if(err)$('cstate').textContent=err;
 }
 $('cstart').onclick=()=>control('start');

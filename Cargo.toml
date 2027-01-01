@@ -1,0 +1,21 @@
+[package]
+name = "lmremote"
+version = "0.2.0"
+edition = "2021"
+description = "Télécommande d'un PC : Wake on LAN, services, chat LM Studio"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "fs", "net", "time", "io-util", "sync"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tokio-stream = "0.1"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bytes = "1"
+
+[profile.release]
+lto = true
+strip = true
+opt-level = "s"

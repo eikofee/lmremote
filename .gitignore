@@ -1,7 +1,6 @@
-agent/actions.json
-agent/conversations/
-agent/logs/
-hub/hub.json
-__pycache__/
-*.pyc
-hub-data/
+/target
+/services/
+/conversations/
+/logs/
+/hub.json
+/hub-data/

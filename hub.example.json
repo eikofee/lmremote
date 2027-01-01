@@ -5,6 +5,7 @@
     "agent_port": 8765,
     "mac": "AA:BB:CC:DD:EE:FF",
     "broadcast": "255.255.255.255",
+    "wol_port": 9,
     "wake_timeout": 240
   }
 }

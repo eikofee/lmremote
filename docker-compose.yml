@@ -1,0 +1,12 @@
+# network_mode: host est obligatoire : le broadcast du Wake on LAN n'atteint pas le réseau local depuis un réseau bridge.
+# Le relais Tailscale vise alors 127.0.0.1:8766 de l'hôte.
+services:
+  lm-remote-hub:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      PORT: "8766"
+      HOST: "127.0.0.1"
+    volumes:
+      - ./hub-data:/data   # hub.json, créé depuis hub.example.json au premier lancement

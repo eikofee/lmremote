@@ -1,53 +1,34 @@
 # LM Remote
 
-Deux modes, un même dépôt :
-- **agent** (`agent/`, sur le PC) : chat LM Studio, actions (ComfyUI, scripts…) définies dans `agent/actions.json`, veille et arrêt.
-- **hub** (`hub/`, sur le NAS, toujours allumé) : réveille le PC (Wake on LAN) et relaie l'agent dès qu'il répond. Voir `docker-compose.hub.yml`.
+Télécommande web d'un PC depuis le téléphone : réveil (Wake on LAN), services lancés à la demande (ComfyUI, scripts…), chat LM Studio, veille et arrêt.
+Un seul binaire Rust, deux modes :
 
-Réseaux : hub et agent communiquent sur le réseau local (`ALLOW_FROM=192.168.1.0/24` côté agent pour refuser le reste) ; le hub est joint par les terminaux via Tailscale. Le hub doit tourner en `network_mode: host` pour que le paquet magique atteigne le réseau local. Copier `hub/hub.example.json` vers `hub-data/hub.json` et y mettre l'IP et la MAC du PC.
+- `lmremote agent` sur le **PC** : interface, chat LM Studio, services, veille/arrêt.
+- `lmremote hub` sur le **NAS** (toujours allumé) : réveille le PC et relaie l'agent dès qu'il répond.
 
-Tests : `python3 -m unittest discover -s tests`.
+Réseaux : hub et agent se parlent sur le réseau local ; le hub est joint par les terminaux via Tailscale. Pas de mot de passe : l'agent peut être limité au réseau local avec `ALLOW_FROM=192.168.1.0/24`. Les `POST` exigent du JSON (anti-CSRF) et l'en-tête `Host` est filtré (anti DNS rebinding).
 
-## Agent
+## Compiler
+`cargo build --release` → `target/release/lmremote`. Tests : `cargo test`.
 
-Interface web pour charger, décharger et discuter avec les modèles de LM Studio.
-Prérequis : Python 3.8+ et le serveur LM Studio démarré (port 1234).
+## Agent (PC)
+`lmremote agent [--dir DOSSIER]`, puis http://localhost:8765. Variables : `PORT`, `HOST`, `LM_URL` (http://127.0.0.1:1234), `LM_API_TOKEN`, `MCP_JSON`, `ALLOW_FROM`, `AGENT_NAME`.
+Le dossier de données contient `services/`, `conversations/` et `logs/`. Démarrage à l'ouverture de session : `scripts/installer-demarrage-windows.ps1` ou `scripts/installer-demarrage-linux.sh`, avec le binaire à côté de `scripts/`.
 
-## Lancer
-    python agent/server.py
-Ouvrir http://localhost:8765 sur le PC. Depuis un autre appareil : http://IP_DU_PC:8765 ou via Tailscale.
+### Services : un fichier JSON = un service
+`services/<id>.json` (l'exemple ComfyUI est créé au premier lancement, chemins avec des `/`) :
+```json
+{"name": "ComfyUI", "cwd": "C:/ComfyUI_windows_portable",
+ "command": ["cmd", "/c", "run_nvidia_gpu.bat"],
+ "health": {"host": "127.0.0.1", "port": 3000}, "url": "", "output": "C:/ComfyUI_windows_portable/ComfyUI/output"}
+```
+Facultatifs : `health` (sinon actif tant que le processus vit), `url`, `output` (galerie), `stop` (commande d'arrêt, sinon arbre de processus), `oneshot`, `confirm`. Le navigateur n'envoie qu'un identifiant : toute commande vient de ces fichiers. Un fichier invalide est signalé sans bloquer les autres. `GET /api/manifest` liste les services, le chat et la veille/arrêt.
+L'interface n'affiche pour l'instant que le service `comfyui` ; l'interface générique reste à faire.
 
-## Au démarrage
-- Windows : `powershell -ExecutionPolicy Bypass -File scripts/installer-demarrage-windows.ps1`
-- Linux : `sh scripts/installer-demarrage-linux.sh`
-- LM Studio doit aussi démarrer son serveur à l'ouverture de session (réglage dans l'application, ou `lms server start`).
+## Hub (NAS)
+`docker compose up -d --build` (voir `docker-compose.yml`). `network_mode: host` est obligatoire : le broadcast Wake on LAN n'atteint pas le réseau local depuis un réseau bridge. Copier `hub.example.json` vers `hub-data/hub.json` et y mettre l'IP et la MAC du PC. Le relais Tailscale vise `127.0.0.1:8766`.
 
-## Réglages (variables d'environnement)
-`PORT` (8765), `HOST` (0.0.0.0), `LM_URL` (http://127.0.0.1:1234), `LM_API_TOKEN` si l'authentification LM Studio est activée.
+## Prérequis Wake on LAN
+BIOS : Wake on LAN activé. Carte réseau : « Wake on Magic Packet ». Windows : démarrage rapide désactivé. Connexion filaire. Après un réveil, la session Windows doit s'ouvrir seule pour que l'agent démarre.
 
-## Sécurité
-Aucun mot de passe : tout appareil du réseau local ou du VPN peut ouvrir l'application. `HOST=127.0.0.1` la limite au PC et aux relais locaux (Tailscale). Ne pas ouvrir le port sur la box.
-« Serve on Local Network » n'est pas nécessaire dans LM Studio : seul ce serveur lui parle.
-
-Linux avec jeton : ajouter `Environment=LM_API_TOKEN=...` sous `[Service]` dans `~/.config/systemd/user/lm-remote.service`, puis `systemctl --user daemon-reload && systemctl --user restart lm-remote`.
-Windows avec jeton : créer la variable d’environnement utilisateur `LM_API_TOKEN`, puis rouvrir la session.
-
-## Actions
-Adapter `agent/actions.json` (créé au premier lancement à partir de `actions.example.json`, chemins avec des `/`). Par action : `id`, `name`, `command`, `cwd` ; facultatifs : `health` (`host`, `port`), `url`, `output`, `stop` (commande d'arrêt), `oneshot`, `confirm`.
-Le navigateur n'envoie qu'un identifiant : toute commande vient de ce fichier. L'application n'arrête que les processus qu'elle a lancés.
-L'interface actuelle n'affiche que l'action `comfyui` ; une interface générique est à faire.
-
-## Chat
-- Réflexion : les choix proposés sont ceux que le modèle déclare.
-- Images : disponibles avec un modèle compatible vision.
-- Historique : dossier `conversations/` sur le PC.
-- La réponse est générée sur le PC : fermer la page ou verrouiller le téléphone ne l'interrompt pas, et on la retrouve en cours en revenant.
-- Contexte : taille choisie au chargement du modèle. La barre d'état indique les tokens utilisés et prévient quand le contexte est presque plein.
-- Tools : les serveurs de `~/.lmstudio/mcp.json` (autre emplacement : variable `MCP_JSON`). Dans LM Studio :
-  activer « Require Authentication » et « Allow calling servers from mcp.json », créer un jeton autorisé à les appeler,
-  le définir dans `LM_API_TOKEN`. Les appels s'exécutent sans demande de confirmation.
-
-## Mise à jour
-Remplacer les fichiers, garder `actions.json` et `conversations/`, puis redémarrer LM Remote (ou la session).
-
-Bibliothèques incluses : marked et DOMPurify (licences dans `static/`).
+Bibliothèques incluses dans l'interface : marked et DOMPurify (licences dans `ui/static/`).
