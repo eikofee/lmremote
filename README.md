@@ -30,7 +30,7 @@ L'onglet Services affiche une carte par service : démarrer/arrêter, lien, jour
 `folders` liste les dossiers accessibles (`name`, `path`, `write`). Seuls ces dossiers sont visibles : rien ne peut en sortir (liens symboliques et `..` compris). Par défaut en lecture seule (liste, aperçu, téléchargement) ; `"write": true` autorise renommer (même dossier, sans écraser) et supprimer (fichier ou dossier vide, jamais de suppression récursive). Les fichiers qui ne sont pas des médias sont toujours servis en téléchargement, jamais affichés dans la page.
 
 ## Hub (NAS)
-`docker compose up -d --build` (voir `docker-compose.yml`). `network_mode: host` est obligatoire : le broadcast Wake on LAN n'atteint pas le réseau local depuis un réseau bridge. Copier `hub.example.json` vers `hub-data/hub.json` et y mettre l'IP et la MAC du PC. Le relais Tailscale vise `127.0.0.1:8766`.
+`docker compose up -d` (voir `docker-compose.yml`) : l'image `ghcr.io/eikofee/lmremote` est construite par GitHub Actions (amd64 et arm64) à chaque push sur `main`. Au premier push, rendre le paquet public dans GitHub (Packages → réglages) ou faire `docker login ghcr.io` sur le NAS. `network_mode: host` est obligatoire : le broadcast Wake on LAN n'atteint pas le réseau local depuis un réseau bridge. Copier `hub.example.json` vers `hub-data/hub.json` et y mettre l'IP et la MAC du PC. Le relais Tailscale vise `127.0.0.1:8766`.
 
 ## Prérequis Wake on LAN
 BIOS : Wake on LAN activé. Carte réseau : « Wake on Magic Packet ». Windows : démarrage rapide désactivé. Connexion filaire. Après un réveil, la session Windows doit s'ouvrir seule pour que l'agent démarre.

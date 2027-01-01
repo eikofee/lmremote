@@ -1,8 +1,9 @@
+# Image construite par GitHub Actions (.github/workflows/ci.yml) à chaque push sur main.
 # network_mode: host est obligatoire : le broadcast du Wake on LAN n'atteint pas le réseau local depuis un réseau bridge.
 # Le relais Tailscale vise alors 127.0.0.1:8766 de l'hôte.
 services:
   lm-remote-hub:
-    build: .
+    image: ghcr.io/eikofee/lmremote:latest
     network_mode: host
     restart: unless-stopped
     environment:
