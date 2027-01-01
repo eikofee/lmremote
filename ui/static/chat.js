@@ -139,6 +139,11 @@ function bubble(msg,isLive){
     text(){if(msg.text&&auto){think.open=auto=false}markdown(text,msg.text||'')}
   };
   if(isLive&&msg.reasoning&&!msg.text)think.open=auto=true;
+  if(msg.role==='assistant'&&navigator.clipboard){
+    const b=el('button',{type:'button',className:'msgcopy',textContent:'Copier'});
+    b.onclick=()=>navigator.clipboard.writeText(msg.text||'').then(()=>{b.textContent='Copié';setTimeout(()=>b.textContent='Copier',1500)});
+    box.append(b);
+  }
   (msg.tools||[]).forEach(v.tool);v.text();
   return v;
 }
@@ -203,7 +208,7 @@ async function open_(id,err){
   try{
     const c=await (await api('/api/chats/'+id)).json();
     if(chatId&&chatId!==id&&live)detach();
-    chatId=id;store.set('chatId',id);
+    chatId=id;store.set('chatId',id);if(wide.matches)history_().catch(()=>{});
     $('log').replaceChildren();c.messages.forEach(m=>bubble(m));scroll(true);
     if(c.busy){attach(id);return}
     detach();generating=false;buttons();
@@ -217,7 +222,7 @@ async function history_(){
     const row=el('div',{className:'item'}),go=el('button',{textContent:c.title}),del=el('button',{textContent:'🗑'});
     del.setAttribute('aria-label','Supprimer');
     if(c.id===chatId)row.classList.add('current');
-    go.onclick=()=>{$('drawer').hidden=true;detach();open_(c.id)};
+    go.onclick=()=>{closeDrawer();detach();open_(c.id)};
     del.onclick=async()=>{
       if(!confirm(`Supprimer « ${c.title} » ?`))return;
       try{await api('/api/chats/delete',{id:c.id});if(c.id===chatId){reset();status(loadedText())}history_()}catch(e){alert(e.message)}
@@ -225,8 +230,13 @@ async function history_(){
     row.append(go,del);return row;
   }));
 }
-$('menu').onclick=()=>{$('drawer').hidden=false;history_().catch(e=>$('list').textContent=e.message)};
-$('close').onclick=()=>$('drawer').hidden=true;
+const wide=matchMedia('(min-width:900px)');
+const closeDrawer=()=>{$('drawer').hidden=true;$('backdrop').hidden=true};
+$('backdrop').onclick=closeDrawer;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+$('newchat').onclick=()=>{reset();status(loadedText());closeDrawer();if(wide.matches)history_().catch(()=>{});$('input').focus()};
+$('menu').onclick=()=>{$('drawer').hidden=false;$('backdrop').hidden=false;history_().catch(e=>$('list').textContent=e.message)};
+$('close').onclick=closeDrawer;
 $('clear').onclick=()=>{reset();status(loadedText())};
 
 async function send(){
@@ -247,6 +257,7 @@ async function send(){
     if(!$('log').children.length){chatId=null;store.set('chatId',null)}
     return;
   }finally{sending=false}
+  if(wide.matches)history_().catch(()=>{});
   if(chatId===id)attach(id);
 }
 $('f').onsubmit=e=>{e.preventDefault();send()};
@@ -257,4 +268,8 @@ document.addEventListener('visibilitychange',()=>{
   if(live)attach(live.id);       // le téléphone a pu couper le flux en arrière-plan
   else if(chatId&&!sending)open_(chatId);
 });
+if(wide.matches)history_().catch(()=>{});
 (async()=>{loadTools();await refresh();const id=store.get('chatId');if(id)open_(id)})();
+
+$('log').addEventListener('scroll',()=>{const l=$('log');$('down').hidden=l.scrollHeight-l.scrollTop-l.clientHeight<200},{passive:true});
+$('down').onclick=()=>scroll(true);
