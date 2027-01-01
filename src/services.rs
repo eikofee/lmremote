@@ -12,6 +12,15 @@ pub struct Health {
     pub port: u16,
 }
 
+/// Dossier exposé dans l'explorateur. Lecture seule sauf `"write": true` (renommer, supprimer).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Folder {
+    pub name: Option<String>,
+    pub path: String,
+    #[serde(default)]
+    pub write: bool,
+}
+
 #[derive(Deserialize, Clone, Debug)]
 pub struct Service {
     #[serde(default)]
@@ -21,7 +30,8 @@ pub struct Service {
     pub command: Vec<String>,
     pub health: Option<Health>,
     pub url: Option<String>,
-    pub output: Option<String>,
+    #[serde(default)]
+    pub folders: Vec<Folder>,
     pub stop: Option<Vec<String>>,
     #[serde(default)]
     pub oneshot: bool,
@@ -105,7 +115,7 @@ impl Services {
         let mut out = vec![];
         for s in &list {
             out.push(json!({"id": s.id, "name": s.name.clone().unwrap_or(s.id.clone()),
-                "url": s.url.clone().filter(|u| !u.is_empty()), "output": s.output.is_some(),
+                "url": s.url.clone().filter(|u| !u.is_empty()), "folders": s.folders.iter().enumerate().map(|(i, f)| json!({"name": f.name.clone().unwrap_or(format!("Dossier {}", i + 1)), "write": f.write})).collect::<Vec<_>>(),
                 "confirm": s.confirm, "oneshot": s.oneshot, "state": self.state(s).await}));
         }
         json!({"services": out, "errors": errors})
@@ -171,41 +181,62 @@ impl Services {
         Ok(())
     }
 
-    pub async fn outputs(&self, id: &str, offset: usize) -> Res<Value> {
+    /// Dossier racine (canonique) et chemin demandé (canonique) : refuse tout ce qui sort du dossier,
+    /// y compris par lien symbolique.
+    async fn resolve(&self, id: &str, folder: usize, rel: &str) -> Res<(Folder, PathBuf, PathBuf)> {
         let s = self.get(id)?;
-        let Some(root) = s.output.map(PathBuf::from) else { return Ok(json!({"files": [], "total": 0})) };
-        let found = tokio::task::spawn_blocking(move || {
-            let mut found: Vec<(std::time::SystemTime, String)> = vec![];
-            let mut todo = vec![root.clone()];
-            while let Some(d) = todo.pop() {
-                for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-                    let p = e.path();
-                    let Ok(m) = e.metadata() else { continue };
-                    if m.is_dir() { todo.push(p); }
-                    else if media::content_type(&p).is_some() {
-                        if let (Ok(t), Ok(rel)) = (m.modified(), p.strip_prefix(&root)) {
-                            found.push((t, rel.to_string_lossy().replace('\\', "/")));
-                        }
-                    }
-                }
-            }
-            found.sort_by(|a, b| b.cmp(a));
-            found
-        }).await.map_err(|e| (500, e.to_string()))?;
-        let files: Vec<&String> = found.iter().skip(offset).take(60).map(|(_, n)| n).collect();
-        Ok(json!({"files": files, "total": found.len()}))
+        let f = s.folders.get(folder).cloned().ok_or((404, "Dossier inconnu".to_string()))?;
+        let root = tokio::fs::canonicalize(&f.path).await.map_err(|_| (404, "Dossier introuvable".to_string()))?;
+        let target = tokio::fs::canonicalize(root.join(rel.trim_start_matches(['/', '\\']))).await
+            .map_err(|_| (404, "Introuvable".to_string()))?;
+        if !target.starts_with(&root) { return Err((404, "Introuvable".into())); }
+        Ok((f, root, target))
     }
 
-    /// Chemin d'un média du dossier output ; None hors du dossier ou si le type n'est pas autorisé.
-    pub async fn output_file(&self, id: &str, name: &str) -> Res<Option<(PathBuf, &'static str)>> {
-        let s = self.get(id)?;
-        let Some(root) = s.output else { return Ok(None) };
-        let Ok(root) = tokio::fs::canonicalize(root).await else { return Ok(None) };
-        let Ok(p) = tokio::fs::canonicalize(root.join(name)).await else { return Ok(None) };
-        Ok(match media::content_type(&p) {
-            Some(t) if p.starts_with(&root) && p != root && p.is_file() => Some((p, t)),
-            _ => None,
-        })
+    pub async fn list(&self, id: &str, folder: usize, rel: &str) -> Res<Value> {
+        let (_, root, dir) = self.resolve(id, folder, rel).await?;
+        let shown = dir.strip_prefix(&root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+        let entries = tokio::task::spawn_blocking(move || {
+            let mut out: Vec<(bool, u64, Value)> = vec![];
+            for e in std::fs::read_dir(&dir).map_err(|e| (500, e.to_string()))?.flatten() {
+                let Ok(m) = e.metadata() else { continue };
+                let mtime = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+                let name = e.file_name().to_string_lossy().into_owned();
+                out.push((m.is_dir(), mtime, json!({"name": name, "dir": m.is_dir(), "size": m.len(), "mtime": mtime,
+                    "media": media::content_type(&e.path()).is_some()})));
+            }
+            // dossiers d'abord, puis les plus récents
+            out.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+            Ok::<_, (u16, String)>(out.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>())
+        }).await.map_err(|e| (500, e.to_string()))??;
+        Ok(json!({"path": shown, "entries": entries}))
+    }
+
+    /// Fichier à télécharger (pas un dossier).
+    pub async fn file(&self, id: &str, folder: usize, rel: &str) -> Res<PathBuf> {
+        let (_, _, p) = self.resolve(id, folder, rel).await?;
+        if p.is_file() { Ok(p) } else { Err((404, "Introuvable".into())) }
+    }
+
+    pub async fn rename(&self, id: &str, folder: usize, rel: &str, to: &str) -> Res<()> {
+        let (f, root, src) = self.resolve(id, folder, rel).await?;
+        if !f.write { return Err((403, "Dossier en lecture seule".into())); }
+        if src == root { return Err((403, "Le dossier racine ne peut pas être renommé".into())); }
+        if to.is_empty() || to == "." || to == ".." || to.chars().any(|c| matches!(c, '/' | '\\' | ':' | '\0')) {
+            return Err((400, "Nom invalide".into()));
+        }
+        let dst = src.parent().ok_or((400, "Nom invalide".to_string()))?.join(to);
+        if tokio::fs::symlink_metadata(&dst).await.is_ok() { return Err((409, "Ce nom existe déjà".into())); }
+        tokio::fs::rename(&src, &dst).await.map_err(|e| (500, e.to_string()))
+    }
+
+    /// Supprime un fichier ou un dossier vide (jamais de suppression récursive).
+    pub async fn delete(&self, id: &str, folder: usize, rel: &str) -> Res<()> {
+        let (f, root, p) = self.resolve(id, folder, rel).await?;
+        if !f.write { return Err((403, "Dossier en lecture seule".into())); }
+        if p == root { return Err((403, "Le dossier racine ne peut pas être supprimé".into())); }
+        let r = if p.is_dir() { tokio::fs::remove_dir(&p).await } else { tokio::fs::remove_file(&p).await };
+        r.map_err(|e| (500, if p.is_dir() { "Dossier non vide".to_string() } else { e.to_string() }))
     }
 }
 

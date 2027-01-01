@@ -73,16 +73,25 @@ textarea{flex:1;min-width:0;resize:none;border:0;background:none;outline:none;pa
 .item button:first-child{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .item button:last-child{color:var(--danger)}
 
-#comfy{overflow-y:auto;gap:12px;padding:12px}
-#comfy>*{flex-shrink:0}
+#services,#power{overflow-y:auto;gap:12px;padding:12px}
+#services>*,#power>*{flex-shrink:0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#cstate,#count{color:var(--muted);font-size:14px}
-#reload{margin-left:auto}
-#comfy pre{max-height:200px;white-space:pre-wrap;font-size:12px}
-#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-#gallery>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
-#gallery img,#gallery video{display:block;width:100%;aspect-ratio:1;object-fit:cover}
-#gallery audio{width:100%}
-.dl{display:block;text-align:center;padding:9px;font-size:13px;text-decoration:none}
+#serr{color:var(--danger);font-size:13px;white-space:pre-wrap}
+#cards{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.card h3{margin:0;font-size:1.05em}
+.card .state,#pstate{color:var(--muted);font-size:14px}
+.card pre{max-height:200px;white-space:pre-wrap;font-size:12px}
+.card summary{font-weight:500}
+.files{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px;font-size:13px;align-items:center}
+.crumbs button{min-height:28px;padding:0 8px;border-radius:99px;font-size:13px}
+.f{display:flex;align-items:center;gap:8px;min-height:48px;border-top:1px solid var(--line);padding:4px 0}
+.f .thumb{width:40px;height:40px;flex:none;border-radius:8px;object-fit:cover;background:var(--soft);display:grid;place-items:center;font-size:20px}
+.f .name{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left;border:0;background:none;padding:0;color:var(--text);text-decoration:none}
+.f .meta{display:block;font-size:12px;color:var(--muted)}
+.f button,.f a.act{min-height:36px;min-width:36px;padding:0 6px;border-color:transparent;background:none;text-decoration:none;display:grid;place-items:center}
+.f .del{color:var(--danger)}
+.ferr{color:var(--danger);font-size:13px}
 .thought{max-height:180px;overflow-y:auto;white-space:pre-wrap}
 .item.current button:first-child{font-weight:600}

@@ -4,7 +4,7 @@
 <title>LM Remote</title>
 <link rel="stylesheet" href="/static/style.css">
 </head><body>
-<nav role="tablist"><button role="tab" data-tab="chat" aria-selected="true">Chat</button><button role="tab" data-tab="comfy" aria-selected="false">ComfyUI</button><button role="tab" data-tab="power" aria-selected="false">Système</button></nav>
+<nav role="tablist"><button role="tab" data-tab="chat" aria-selected="true">Chat</button><button role="tab" data-tab="services" aria-selected="false">Services</button><button role="tab" data-tab="power" aria-selected="false">Système</button></nav>
 <div id="chat" class="tab">
 <header><button id="menu" class="icon" aria-label="Historique">☰</button><select id="model" aria-label="Modèle"></select><button id="load" class="main">Charger</button><button id="unload" hidden>Éjecter</button><button id="clear" class="icon" aria-label="Nouvelle discussion">✚</button></header>
 <div id="opts"><label id="cwrap" hidden>Contexte <select id="ctx"></select></label><label id="rwrap" hidden>Réflexion <select id="reasoning"></select></label><button id="toolsbtn" type="button">Tools (0)</button><span id="status"></span></div>
@@ -14,12 +14,9 @@
 <form id="f"><button type="button" id="attach" class="icon" aria-label="Ajouter une image">＋</button><input type="file" id="file" accept="image/*" multiple hidden><textarea id="input" rows="2" placeholder="Message…"></textarea><button id="send" class="main">Envoyer</button></form>
 </div>
 <div id="drawer" hidden><div class="row"><button id="close" class="icon" aria-label="Fermer">✕</button><strong>Conversations</strong></div><div id="list"></div></div>
-<div id="comfy" class="tab" hidden>
-<div class="row"><button id="cstart" class="main">Démarrer</button><button id="cstop">Arrêter</button><span id="cstate"></span><a id="clink" target="_blank" hidden>Ouvrir ComfyUI ↗</a></div>
-<details><summary>Journal</summary><pre id="clog"></pre></details>
-<div class="row"><strong>Output</strong><span id="count"></span><button id="reload">Actualiser</button></div>
-<div id="gallery"></div>
-<button id="more" hidden>Voir plus</button>
+<div id="services" class="tab" hidden>
+<div id="serr" hidden></div>
+<div id="cards"></div>
 </div>
 <div id="power" class="tab" hidden>
 <div class="row"><button id="psleep">Mettre en veille</button><button id="poff">Éteindre</button><span id="pstate"></span></div>
@@ -27,6 +24,6 @@
 <script src="/static/marked.js"></script>
 <script src="/static/purify.js"></script>
 <script src="/static/chat.js"></script>
-<script src="/static/comfy.js"></script>
+<script src="/static/services.js"></script>
 <script src="/static/power.js"></script>
 </body></html>

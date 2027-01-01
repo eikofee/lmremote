@@ -156,7 +156,13 @@ fn hub_wakes_pc_then_relays_agent() {
     std::fs::create_dir_all(out.join("sub")).unwrap();
     std::fs::write(out.join("sub/a.png"), b"0123456789").unwrap();
     std::fs::write(out.join("secret.txt"), b"non").unwrap();
-    std::fs::write(adir.join("services/gallery.json"), format!(r#"{{"command":["sleep","60"],"output":{:?}}}"#, out.to_str().unwrap())).unwrap();
+    std::fs::write(out.join("sub/c.png"), b"c").unwrap();
+    let ro = adir.join("ro");
+    std::fs::create_dir_all(&ro).unwrap();
+    std::fs::write(ro.join("lisible.txt"), b"x").unwrap();
+    std::fs::write(adir.join("services/gallery.json"), format!(
+        r#"{{"command":["sleep","60"],"folders":[{{"name":"Out","path":{:?},"write":true}},{{"name":"RO","path":{:?}}}]}}"#,
+        out.to_str().unwrap(), ro.to_str().unwrap())).unwrap();
     let _agent = agent(&adir, agent_port, lm, &[]);
     assert_eq!(get(hub_port, "/api/hub/state").1, r#"{"state":"on"}"#);
     assert!(get(hub_port, "/").1.contains("LM Remote"));
@@ -174,14 +180,33 @@ fn hub_wakes_pc_then_relays_agent() {
     assert_eq!(post(hub_port, "/api/power/nimporte", "{}").0, 404);
     assert_eq!(post(hub_port, "/api/power/sleep", "{}").0, 200);
 
-    // galerie : liste, Range, sortie du dossier interdite, extension interdite
-    assert!(get(hub_port, "/api/services/gallery/outputs").1.contains("sub/a.png"));
-    assert!(!get(hub_port, "/api/services/gallery/outputs").1.contains("secret"));
-    let (c, head, body) = http(hub_port, "GET", "/output/gallery/sub/a.png", None, "Range: bytes=2-5\r\n");
+    // explorateur : liste, Range, sorties de dossier interdites, renommer/supprimer limités au dossier en écriture
+    let list = get(hub_port, "/api/services/gallery/files?folder=0").1;
+    assert!(list.contains(r#""name":"sub""#) && list.contains("secret.txt"), "{list}");
+    assert!(get(hub_port, "/api/services/gallery/files?folder=0&path=sub").1.contains("a.png"));
+    let (c, head, body) = http(hub_port, "GET", "/files/gallery/0/sub/a.png", None, "Range: bytes=2-5\r\n");
     assert_eq!((c, body.as_slice()), (206, &b"2345"[..]));
     assert!(head.to_lowercase().contains("content-range: bytes 2-5/10"), "{head}");
-    assert_eq!(get(hub_port, "/output/gallery/secret.txt").0, 404);
-    assert_eq!(get(hub_port, "/output/gallery/..%2Fservices%2Fsleeper.json").0, 404);
+    let (c, head, _) = http(hub_port, "GET", "/files/gallery/0/secret.txt", None, "");
+    assert!(c == 200 && head.to_lowercase().contains("attachment"), "{head}"); // non-média : jamais affiché dans la page
+    assert_eq!(get(hub_port, "/files/gallery/0/..%2Fservices%2Fsleeper.json").0, 404);
+    assert!([400, 404].contains(&get(hub_port, "/files/gallery/0/%2E%2E/services/sleeper.json").0));
+    assert_eq!(get(hub_port, "/api/services/gallery/files?folder=0&path=..").0, 404);
+    assert_eq!(get(hub_port, "/api/services/gallery/files?folder=5").0, 404);
+    let rename = |folder: u8, path: &str, to: &str| post(hub_port, "/api/services/gallery/files/rename", &format!(r#"{{"folder":{folder},"path":"{path}","to":"{to}"}}"#)).0;
+    assert_eq!(rename(1, "lisible.txt", "autre.txt"), 403); // lecture seule
+    assert_eq!(rename(0, "sub/a.png", "../evade.png"), 400);
+    assert_eq!(rename(0, "sub/a.png", "c.png"), 409);
+    assert_eq!(rename(0, "sub/a.png", "b.png"), 200);
+    assert!(out.join("sub/b.png").exists() && !out.join("sub/a.png").exists());
+    let delete = |folder: u8, path: &str| post(hub_port, "/api/services/gallery/files/delete", &format!(r#"{{"folder":{folder},"path":"{path}"}}"#)).0;
+    assert_eq!(delete(1, "lisible.txt"), 403);
+    assert_eq!(delete(0, "sub"), 500); // non vide : pas de suppression récursive
+    assert_eq!(delete(0, ""), 403); // la racine
+    assert_eq!(delete(0, "sub/b.png"), 200);
+    assert_eq!(delete(0, "sub/c.png"), 200);
+    assert_eq!(delete(0, "sub"), 200);
+    assert!(ro.join("lisible.txt").exists());
 
     // chat via le hub : flux SSE puis historique
     assert!(get(hub_port, "/api/models").1.contains("models"));

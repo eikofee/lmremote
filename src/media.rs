@@ -18,7 +18,15 @@ pub fn content_type(path: &std::path::Path) -> Option<&'static str> {
     EXTENSIONS.iter().find(|(e, _)| *e == ext).map(|(_, t)| *t)
 }
 
-pub async fn serve(headers: &HeaderMap, path: &std::path::Path, ctype: &'static str) -> Response {
+fn pct(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Les médias s'affichent dans la page ; tout le reste est servi en pièce jointe (jamais interprété).
+pub async fn serve(headers: &HeaderMap, path: &std::path::Path, download: bool) -> Response {
+    let known = content_type(path);
+    let ctype = known.unwrap_or("application/octet-stream");
+    let attach = download || known.is_none();
     let Ok(mut file) = tokio::fs::File::open(path).await else { return crate::guard::error(StatusCode::NOT_FOUND, "Introuvable") };
     let Ok(size) = file.metadata().await.map(|m| m.len()) else { return crate::guard::error(StatusCode::NOT_FOUND, "Introuvable") };
     let (mut start, mut end, mut code) = (0u64, size.saturating_sub(1), StatusCode::OK);
@@ -42,6 +50,10 @@ pub async fn serve(headers: &HeaderMap, path: &std::path::Path, ctype: &'static 
     let body = Body::from_stream(ReaderStream::new(file.take(len)));
     let mut res = (code, [(header::CONTENT_TYPE, ctype.to_string()), (header::CONTENT_LENGTH, len.to_string()),
                           (header::ACCEPT_RANGES, "bytes".to_string())], body).into_response();
+    if attach {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        res.headers_mut().insert(header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{}", pct(&name)).parse().unwrap());
+    }
     if code == StatusCode::PARTIAL_CONTENT {
         res.headers_mut().insert(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}").parse().unwrap());
     }

@@ -20,10 +20,14 @@ Le dossier de données contient `services/`, `conversations/` et `logs/`. Démar
 ```json
 {"name": "ComfyUI", "cwd": "C:/ComfyUI_windows_portable",
  "command": ["cmd", "/c", "run_nvidia_gpu.bat"],
- "health": {"host": "127.0.0.1", "port": 3000}, "url": "", "output": "C:/ComfyUI_windows_portable/ComfyUI/output"}
+ "health": {"host": "127.0.0.1", "port": 3000}, "url": "",
+ "folders": [{"name": "Output", "path": "C:/ComfyUI_windows_portable/ComfyUI/output", "write": true}]}
 ```
-Facultatifs : `health` (sinon actif tant que le processus vit), `url`, `output` (galerie), `stop` (commande d'arrêt, sinon arbre de processus), `oneshot`, `confirm`. Le navigateur n'envoie qu'un identifiant : toute commande vient de ces fichiers. Un fichier invalide est signalé sans bloquer les autres. `GET /api/manifest` liste les services, le chat et la veille/arrêt.
-L'interface n'affiche pour l'instant que le service `comfyui` ; l'interface générique reste à faire.
+Facultatifs : `health` (sinon actif tant que le processus vit), `url`, `folders` (explorateur, voir plus bas), `stop` (commande d'arrêt, sinon arbre de processus), `oneshot`, `confirm`. Le navigateur n'envoie qu'un identifiant : toute commande vient de ces fichiers. Un fichier invalide est signalé sans bloquer les autres. `GET /api/manifest` liste les services, le chat et la veille/arrêt.
+L'onglet Services affiche une carte par service : démarrer/arrêter, lien, journal et explorateur de fichiers.
+
+### Explorateur de fichiers
+`folders` liste les dossiers accessibles (`name`, `path`, `write`). Seuls ces dossiers sont visibles : rien ne peut en sortir (liens symboliques et `..` compris). Par défaut en lecture seule (liste, aperçu, téléchargement) ; `"write": true` autorise renommer (même dossier, sans écraser) et supprimer (fichier ou dossier vide, jamais de suppression récursive). Les fichiers qui ne sont pas des médias sont toujours servis en téléchargement, jamais affichés dans la page.
 
 ## Hub (NAS)
 `docker compose up -d --build` (voir `docker-compose.yml`). `network_mode: host` est obligatoire : le broadcast Wake on LAN n'atteint pas le réseau local depuis un réseau bridge. Copier `hub.example.json` vers `hub-data/hub.json` et y mettre l'IP et la MAC du PC. Le relais Tailscale vise `127.0.0.1:8766`.

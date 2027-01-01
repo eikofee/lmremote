@@ -9,7 +9,7 @@ use axum::{
 };
 use futures_util::{stream, Stream, StreamExt};
 use serde_json::{json, Value};
-use std::{collections::HashMap, convert::Infallible, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{convert::Infallible, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
 struct App {
@@ -23,7 +23,7 @@ type S = State<Arc<App>>;
 
 const STATIC: &[(&str, &str, &[u8])] = &[
     ("chat.js", "text/javascript", include_bytes!("../ui/static/chat.js")),
-    ("comfy.js", "text/javascript", include_bytes!("../ui/static/comfy.js")),
+    ("services.js", "text/javascript", include_bytes!("../ui/static/services.js")),
     ("power.js", "text/javascript", include_bytes!("../ui/static/power.js")),
     ("style.css", "text/css", include_bytes!("../ui/static/style.css")),
     ("marked.js", "text/javascript", include_bytes!("../ui/static/marked.js")),
@@ -69,9 +69,22 @@ async fn service_status(State(a): S, Path(id): Path<String>) -> Response {
     a.services.status(&id).await.map(json_reply).unwrap_or_else(fail)
 }
 
-async fn service_outputs(State(a): S, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
-    let offset = q.get("offset").and_then(|o| o.parse().ok()).unwrap_or(0);
-    a.services.outputs(&id, offset).await.map(json_reply).unwrap_or_else(fail)
+#[derive(serde::Deserialize)]
+struct FilesQuery { folder: Option<usize>, path: Option<String>, dl: Option<String> }
+
+async fn service_files(State(a): S, Path(id): Path<String>, Query(q): Query<FilesQuery>) -> Response {
+    a.services.list(&id, q.folder.unwrap_or(0), q.path.as_deref().unwrap_or("")).await.map(json_reply).unwrap_or_else(fail)
+}
+
+#[derive(serde::Deserialize)]
+struct FileOp { folder: usize, path: String, to: Option<String> }
+
+async fn file_rename(State(a): S, Path(id): Path<String>, Json(b): Json<FileOp>) -> Response {
+    a.services.rename(&id, b.folder, &b.path, b.to.as_deref().unwrap_or("")).await.map(|_| ok()).unwrap_or_else(fail)
+}
+
+async fn file_delete(State(a): S, Path(id): Path<String>, Json(b): Json<FileOp>) -> Response {
+    a.services.delete(&id, b.folder, &b.path).await.map(|_| ok()).unwrap_or_else(fail)
 }
 
 async fn service_op(State(a): S, Path((id, op)): Path<(String, String)>) -> Response {
@@ -83,10 +96,9 @@ async fn service_op(State(a): S, Path((id, op)): Path<(String, String)>) -> Resp
     r.map(|_| ok()).unwrap_or_else(fail)
 }
 
-async fn output(State(a): S, headers: HeaderMap, Path((id, name)): Path<(String, String)>) -> Response {
-    match a.services.output_file(&id, &name).await {
-        Ok(Some((p, t))) => media::serve(&headers, &p, t).await,
-        Ok(None) => error(StatusCode::NOT_FOUND, "Introuvable"),
+async fn download(State(a): S, headers: HeaderMap, Path((id, folder, name)): Path<(String, usize, String)>, Query(q): Query<FilesQuery>) -> Response {
+    match a.services.file(&id, folder, &name).await {
+        Ok(p) => media::serve(&headers, &p, q.dl.is_some()).await,
         Err(e) => fail(e),
     }
 }
@@ -163,9 +175,11 @@ pub async fn run(dir: PathBuf) -> Result<(), String> {
         .route("/api/power/{kind}", post(power_route))
         .route("/api/services", get(services_list))
         .route("/api/services/{id}/status", get(service_status))
-        .route("/api/services/{id}/outputs", get(service_outputs))
+        .route("/api/services/{id}/files", get(service_files))
+        .route("/api/services/{id}/files/rename", post(file_rename))
+        .route("/api/services/{id}/files/delete", post(file_delete))
         .route("/api/services/{id}/{op}", post(service_op))
-        .route("/output/{id}/{*name}", get(output))
+        .route("/files/{id}/{folder}/{*name}", get(download))
         .route("/api/models", get(models))
         .route("/api/load", post(load))
         .route("/api/unload", post(unload))
