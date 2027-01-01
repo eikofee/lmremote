@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LM Remote</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}
+button{font:inherit;padding:.8em 1.6em;border-radius:.6em;border:1px solid;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+</style></head><body>
+<main><h1>PC</h1><p id="s">…</p><button id="w">Réveiller</button></main>
+<script>
+const t={off:'○ Éteint',waking:'◐ Réveil en cours…',on:'● Allumé, ouverture…'};
+async function poll(){
+  try{
+    const s=(await (await fetch('/api/hub/state')).json()).state;
+    document.getElementById('s').textContent=t[s];
+    document.getElementById('w').disabled=s!=='off';
+    if(s==='on')return location.reload();
+  }catch(e){document.getElementById('s').textContent=e.message}
+  setTimeout(poll,2000);
+}
+document.getElementById('w').onclick=async()=>{
+  const r=await fetch('/api/hub/wake',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  if(!r.ok)document.getElementById('s').textContent=(await r.json()).error;
+};
+poll();
+</script></body></html>

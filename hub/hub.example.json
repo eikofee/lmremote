@@ -1,0 +1,10 @@
+{
+  "port": 8766,
+  "pc": {
+    "host": "192.168.1.17",
+    "agent_port": 8765,
+    "mac": "AA:BB:CC:DD:EE:FF",
+    "broadcast": "255.255.255.255",
+    "wake_timeout": 240
+  }
+}
